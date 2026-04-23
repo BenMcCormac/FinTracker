@@ -1,18 +1,28 @@
-import { createContext, useContext, useState, useCallback } from 'react';
-import { SEED_TRANSACTIONS, getCategoryById } from '../data/data';
+import { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { useSQLiteContext } from 'expo-sqlite';
+import { getCategoryById } from '../data/data';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// TransactionContext — global in-memory store
+// TransactionContext — SQLite-backed store
 // ─────────────────────────────────────────────────────────────────────────────
-// All CRUD operations live here. In a real app, this would be the only place where we interact with the database.
+// CRUD ops write to the DB then mirror the change into local state so screens
+// re-render immediately — no second SELECT needed.
+// getTransactions / getMonthlySummary stay synchronous (they read from state),
+// so no screen changes are required.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const TransactionContext = createContext(null);
 
 export function TransactionProvider({ children }) {
-  // Seed every launch so there is always demo data to explore.
+  const db = useSQLiteContext();
+  const [transactions, setTransactions] = useState([]);
 
-  const [transactions, setTransactions] = useState(SEED_TRANSACTIONS);
+  // ── SELECT * FROM transactions  (runs once on mount)
+  useEffect(() => {
+    db.getAllAsync('SELECT * FROM transactions').then(rows => {
+      setTransactions(rows);
+    });
+  }, [db]);
 
   // ── SELECT t.*, c.* FROM transactions t
   //          JOIN categories c ON t.categoryId = c.id
@@ -23,38 +33,42 @@ export function TransactionProvider({ children }) {
       .map(t => ({ ...t, category: getCategoryById(t.categoryId) }));
   }, [transactions]);
 
-  // ── INSERT INTO transactions (amount, description, categoryId, date, type)
-  //    VALUES (?, ?, ?, ?, ?)
+  // ── INSERT INTO transactions (id, amount, description, categoryId, date, type)
+  //    VALUES (?, ?, ?, ?, ?, ?)
   const addTransaction = useCallback(({ amount, description, categoryId, date, type }) => {
-    const newTx = {
-      id: Date.now().toString(),
-      amount: parseFloat(amount),
-      description,
-      categoryId,
-      date,
-      type,
-    };
+    const id = Date.now().toString();
+    const parsedAmount = parseFloat(amount);
+    const newTx = { id, amount: parsedAmount, description, categoryId, date, type };
     setTransactions(prev => [...prev, newTx]);
+    db.runAsync(
+      'INSERT INTO transactions (id, amount, description, categoryId, date, type) VALUES (?, ?, ?, ?, ?, ?)',
+      [id, parsedAmount, description, categoryId, date, type]
+    );
     return newTx;
-  }, []);
+  }, [db]);
 
   // ── UPDATE transactions SET amount=?, description=?, categoryId=?, date=?, type=?
   //    WHERE id = ?
   const updateTransaction = useCallback((id, { amount, description, categoryId, date, type }) => {
+    const parsedAmount = parseFloat(amount);
     setTransactions(prev =>
       prev.map(t =>
         t.id === id
-          ? { ...t, amount: parseFloat(amount), description, categoryId, date, type }
+          ? { ...t, amount: parsedAmount, description, categoryId, date, type }
           : t
       )
     );
-  }, []);
+    db.runAsync(
+      'UPDATE transactions SET amount=?, description=?, categoryId=?, date=?, type=? WHERE id=?',
+      [parsedAmount, description, categoryId, date, type, id]
+    );
+  }, [db]);
 
   // ── DELETE FROM transactions WHERE id = ?
-  //    (CASCADE: in SQLite this would remove child rows in related tables)
   const deleteTransaction = useCallback((id) => {
     setTransactions(prev => prev.filter(t => t.id !== id));
-  }, []);
+    db.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
+  }, [db]);
 
   // ── SELECT strftime('%Y-%m', date) AS month,
   //          type, SUM(amount) AS total

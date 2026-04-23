@@ -3,6 +3,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SQLiteProvider } from 'expo-sqlite';
 
 import { TransactionProvider } from './src/context/TransactionContext';
 import HomeScreen from './src/screens/HomeScreen';
@@ -11,6 +12,7 @@ import MonthlySummaryScreen from './src/screens/MonthlySummaryScreen';
 import AddTransactionScreen from './src/screens/AddTransactionScreen';
 import EditTransactionScreen from './src/screens/EditTransactionScreen';
 import { COLORS } from './src/theme';
+import { initDatabase } from './src/database';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -25,9 +27,9 @@ function MainTabs() {
         tabBarStyle: { borderTopColor: COLORS.border, backgroundColor: COLORS.card },
         tabBarIcon: ({ focused, color, size }) => {
           const icons = {
-            Home:         focused ? 'home'      : 'home-outline',
-            Transactions: focused ? 'list'      : 'list-outline',
-            Monthly:      focused ? 'bar-chart' : 'bar-chart-outline',
+            Home: focused ? 'home' : 'home-outline',
+            Transactions: focused ? 'list' : 'list-outline',
+            Monthly: focused ? 'bar-chart' : 'bar-chart-outline',
           };
           return <Ionicons name={icons[route.name]} size={size} color={color} />;
         },
@@ -43,35 +45,37 @@ function MainTabs() {
 export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <TransactionProvider>
-        <NavigationContainer>
-          <Stack.Navigator>
-            <Stack.Screen
-              name="MainTabs"
-              component={MainTabs}
-              options={{ headerShown: false }}
-            />
-            <Stack.Screen
-              name="AddTransaction"
-              component={AddTransactionScreen}
-              options={{
-                title: 'Add Transaction',
-                headerStyle: { backgroundColor: COLORS.card },
-                headerTintColor: COLORS.text,
-              }}
-            />
-            <Stack.Screen
-              name="EditTransaction"
-              component={EditTransactionScreen}
-              options={{
-                title: 'Edit Transaction',
-                headerStyle: { backgroundColor: COLORS.card },
-                headerTintColor: COLORS.text,
-              }}
-            />
-          </Stack.Navigator>
-        </NavigationContainer>
-      </TransactionProvider>
+      <SQLiteProvider databaseName="fintracker.db" onInit={initDatabase}>
+        <TransactionProvider>
+          <NavigationContainer>
+            <Stack.Navigator>
+              <Stack.Screen
+                name="MainTabs"
+                component={MainTabs}
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                name="AddTransaction"
+                component={AddTransactionScreen}
+                options={{
+                  title: 'Add Transaction',
+                  headerStyle: { backgroundColor: COLORS.card },
+                  headerTintColor: COLORS.text,
+                }}
+              />
+              <Stack.Screen
+                name="EditTransaction"
+                component={EditTransactionScreen}
+                options={{
+                  title: 'Edit Transaction',
+                  headerStyle: { backgroundColor: COLORS.card },
+                  headerTintColor: COLORS.text,
+                }}
+              />
+            </Stack.Navigator>
+          </NavigationContainer>
+        </TransactionProvider>
+      </SQLiteProvider>
     </GestureHandlerRootView>
   );
 }
